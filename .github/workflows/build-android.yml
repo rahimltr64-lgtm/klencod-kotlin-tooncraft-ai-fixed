@@ -1,0 +1,57 @@
+name: Build Android APK
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Install NDK
+        run: |
+          yes | sdkmanager --install "ndk;29.0.14206865" || true
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug -Ptooncraft.abis=arm64-v8a
+
+      - name: Prepare APK for Klencod path
+        run: |
+          mkdir -p app/build/outputs/apk/debug
+          cp android/app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/ 2>/dev/null || \
+          find android/app/build/outputs/apk -name "*.apk" -exec cp {} app/build/outputs/apk/debug/ \;
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/**/*.apk
